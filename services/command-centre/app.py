@@ -13,6 +13,8 @@
                           "counts": {status: n}}, worst first, from Healthchecks.io (HEALTHCHECKS_API_KEY)
     GET /api/watcher   -> {"configured": bool, "drafted_by": "grok"|"mechanical"|null, "reports": [...],
                           "alerts": [...]}: who really wrote Sebastian's watcher reports (WATCHER_GITHUB_TOKEN)
+    GET /api/brief     -> {"available": bool, "generated_at", "summary", "items", "next_steps"}:
+                          the operator's daily brief, from brief.json (BRIEF_CONFIG) with source labels
     GET /*             -> the web app (web/dist), with index.html for client-side routes
 
 The browser only ever talks to this server. The ledger is read server-side:
@@ -53,6 +55,10 @@ HERE = Path(__file__).resolve().parent
 STATIC_DIR = HERE / "web" / "dist"
 ROSTER_PATH = HERE / "roster.json"
 CAPS_PATH = HERE / "caps.json"
+BRIEF_PATH = Path(os.environ.get("BRIEF_CONFIG", str(HERE / "brief.json")))
+MAX_BRIEF_ITEMS = 50
+MAX_BRIEF_STEPS = 50
+MAX_BRIEF_FIELD = 2000
 SOURCES_PATH = Path(os.environ.get("SOURCES_CONFIG", str(HERE / "sources.json")))
 SOURCE_ROLES = {
     "ollama": "Ollama models",
@@ -1234,8 +1240,57 @@ class HealthSources:
         return self._cached("watcher", lambda: watcher_report(self._env, self._fetch, datetime.now(UTC)))
 
 
+def load_brief(path: Path = BRIEF_PATH) -> dict[str, Any]:
+    """Read the operator's daily brief. Bad or missing files render as an empty state, never an error page."""
+    unavailable = {"available": False, "generated_at": None, "summary": "", "items": [], "next_steps": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return unavailable
+    if not isinstance(data, dict):
+        return unavailable
+
+    def field(value: object) -> str:
+        return _text(value, MAX_BRIEF_FIELD)
+
+    items = []
+    raw_items = data.get("items")
+    if isinstance(raw_items, list):
+        for entry in raw_items[:MAX_BRIEF_ITEMS]:
+            if not isinstance(entry, dict):
+                continue
+            title = field(entry.get("title"))
+            if not title:
+                continue
+            items.append(
+                {
+                    "title": title,
+                    "detail": field(entry.get("detail")),
+                    "source": field(entry.get("source")) or "unlabelled",
+                }
+            )
+
+    steps = []
+    raw_steps = data.get("next_steps")
+    if isinstance(raw_steps, list):
+        steps = [text for text in (field(step) for step in raw_steps[:MAX_BRIEF_STEPS]) if text]
+
+    return {
+        "available": True,
+        "generated_at": field(data.get("generated_at"))[:40] or None,
+        "summary": field(data.get("summary")),
+        "items": items,
+        "next_steps": steps,
+    }
+
+
 def make_handler(
-    version: str, ledger: Ledger, static_dir: Path, auth: Any = None, health: HealthSources | None = None
+    version: str,
+    ledger: Ledger,
+    static_dir: Path,
+    auth: Any = None,
+    health: HealthSources | None = None,
+    brief_path: Path = BRIEF_PATH,
 ) -> type[BaseHTTPRequestHandler]:
     static_root = static_dir.resolve()
     sources = health or HealthSources()
@@ -1317,6 +1372,10 @@ def make_handler(
                 if self._current_user() is None:
                     return
                 self._json(200, sources.watcher())
+            elif path == "/api/brief":
+                if self._current_user() is None:
+                    return
+                self._json(200, load_brief(brief_path))
             elif path.startswith("/api/"):
                 self._json(404, {"error": "not found"})
             else:
@@ -1527,9 +1586,10 @@ def build_server(
     auth: Auth | None = None,
     sources_path: Path | None = None,
     health: HealthSources | None = None,
+    brief_path: Path = BRIEF_PATH,
 ) -> ThreadingHTTPServer:
     merged = MergedLedger(ledger or ledger_from_env(), load_sources(sources_path))
-    handler = make_handler(version, merged, static_dir, auth or AuthClient.from_env(), health)
+    handler = make_handler(version, merged, static_dir, auth or AuthClient.from_env(), health, brief_path)
     server = ThreadingHTTPServer((host, port), handler)
     server.daemon_threads = True
     return server

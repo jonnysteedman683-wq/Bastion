@@ -1,27 +1,29 @@
-import { Activity, Bot, Bug, HeartPulse, Check, ClipboardCopy, Coins, Inbox, LayoutDashboard, Map, OctagonPause, Power, ScrollText, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Activity, BookOpen, Bot, Bug, HeartPulse, Check, ClipboardCopy, Coins, Inbox, LayoutDashboard, Map, OctagonPause, Power, ScrollText, ShieldCheck, TriangleAlert } from "lucide-react";
 import { FormEvent, Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useApprovals, useChecks, useFailures, useFeed, useWatcher, useNow, useOperations, useRoster, useSpend } from "@/hooks";
+import { useApprovals, useBrief, useChecks, useFailures, useFeed, useWatcher, useNow, useOperations, useRoster, useSpend } from "@/hooks";
 import { CHECK_STYLE, DRAFTER_LABEL, checksHeadline, checksNeedAttention, watcherBadge, watcherNeedsAttention, type ChecksResponse, type WatcherResponse } from "@/lib/health";
 
 import { isOverdue, isSafeGithubUrl, isSafeTraceUrl, killSwitchCommand, timeAgo, waitingSince, type Agent, type Approval, type Control, type LedgerEvent, type OperationsResponse } from "@/lib/ledger";
 import { cn } from "@/lib/utils";
 import { failuresNeedAttention } from "@/lib/failures";
 import { FailuresView } from "@/components/failures-view";
+import { BriefView } from "@/components/brief-view";
 import { formatUsd } from "@/lib/spend";
 import { todayIsClear, todaySummary, type Today } from "@/lib/today";
 import { requestMagicLink, signOut } from "@/lib/auth";
 
 const SpendView = lazy(() => import("@/components/spend-view").then((m) => ({ default: m.SpendView })));
 
-export type View = "operations" | "health" | "failures" | "approvals" | "spend" | "roster" | "ledger" | "map";
+export type View = "brief" | "operations" | "health" | "failures" | "approvals" | "spend" | "roster" | "ledger" | "map";
 
 const NAV: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "operations", label: "Operations", icon: LayoutDashboard },
+  { id: "brief", label: "Brief", icon: BookOpen },
   { id: "health", label: "Health", icon: HeartPulse },
   { id: "failures", label: "Failures", icon: Bug },
   { id: "map", label: "Command map", icon: Map },
@@ -43,6 +45,7 @@ export default function App() {
   const checks = useChecks();
   const watcher = useWatcher();
   const failures = useFailures();
+  const brief = useBrief();
   const healthAlert = checksNeedAttention(checks.data) || watcherNeedsAttention(watcher.data);
   const pendingCount = approvals.data?.approvals.length ?? 0;
   const source = feed.source ?? roster.data?.source ?? null;
@@ -90,9 +93,9 @@ export default function App() {
           <SourceBadge source={source} />
           <button className="ml-auto text-sm text-muted-foreground underline" onClick={() => void signOut().then(() => window.location.assign("/login"))}>Sign out</button>
         </header>
-        {(feed.error || roster.error || operations.error || approvals.error || spend.error) && (
+        {(feed.error || roster.error || operations.error || approvals.error || spend.error || brief.error) && (
           <div role="alert" className="flex items-center gap-2 rounded-md border border-destructive/40 p-3 text-sm text-destructive">
-            <TriangleAlert className="size-4" aria-hidden /> Can't reach the command centre API: {feed.error ?? roster.error ?? operations.error ?? approvals.error ?? spend.error}
+            <TriangleAlert className="size-4" aria-hidden /> Can't reach the command centre API: {feed.error ?? roster.error ?? operations.error ?? approvals.error ?? spend.error ?? brief.error}
           </div>
         )}
 
@@ -104,6 +107,7 @@ export default function App() {
             <Operations data={operations.data} now={now} />
           </>
         )}
+        {view === "brief" && <BriefView data={brief.data} error={brief.error} now={now} />}
         {view === "health" && (
           <div className="grid gap-6 lg:grid-cols-2">
             <ChecksCard data={checks.data} error={checks.error} now={now} />

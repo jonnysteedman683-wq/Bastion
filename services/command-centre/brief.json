@@ -1,0 +1,36 @@
+{
+  "generated_at": "2026-11-29T09:35:00Z",
+  "summary": "Nothing in the connected apps is dated today. These are the open items from Notion and GitHub Actions, labelled by source.",
+  "items": [
+    {
+      "title": "Bastion CI is green again",
+      "detail": "PR 58 fixed the ruff S603 failure and merged at 09:30 UTC. CI on main 3df31f8 passed policy checks, Quartermaster tests, service tests and image builds.",
+      "source": "GitHub Actions · CI run 46247760121"
+    },
+    {
+      "title": "Verify the command-centre deploy",
+      "detail": "Deploy command-centre was dispatched at 09:33 UTC and was waiting on production approval. Confirm it finished; the earlier 21 Nov deploy never cleared.",
+      "source": "GitHub Actions · deploy run 46247972530"
+    },
+    {
+      "title": "Make CORE_SYSTEM runnable",
+      "detail": "The Notion page still has no input endpoint, parameters or verified metrics. The 29 Nov dry pass found no lattice motifs in 50 Actions runs and logged 44 failures.",
+      "source": "Notion · CORE_SYSTEM + Hermes dry pass"
+    },
+    {
+      "title": "Sort out the untitled Notion pages",
+      "detail": "Two untitled top-level pages, an appointment reminder from 5 Aug and a tutorial page. Nothing has been archived yet.",
+      "source": "Notion · Current priorities, edited 21 Nov"
+    }
+  ],
+  "next_steps": [
+    "Notion · Check Bastion's latest CI and deployment status; update the hub only after verifying current evidence.",
+    "Notion · If CI is still red, identify the failing check and fix it before relying on the latest release.",
+    "Notion · Confirm which command-centre deployment is active and whether its auth boundary and read projections are in place.",
+    "Notion · Check the latest PR-steward run and whether dead-man pings are wired and alerting.",
+    "Notion · Choose the first real CORE_SYSTEM input source and record the schema, sample payload and connection method.",
+    "Notion · Set the initial parameters, run a short dry pass, then log an actual run and its results.",
+    "Notion · Review the untitled pages and tutorial; keep, rename or archive them.",
+    "Notion · Decide whether the old appointment reminder is done, obsolete or still relevant."
+  ]
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SpendResponse } from "@/lib/spend";
 import type { ChecksResponse, WatcherResponse } from "@/lib/health";
 import type { FailuresResponse } from "@/lib/failures";
+import type { BriefResponse } from "@/lib/brief";
 import { cursorOf, getJSON, mergeEvents, type ApprovalsResponse, type FeedResponse, type LedgerEvent, type OperationsResponse, type RosterResponse } from "@/lib/ledger";
 
 const FEED_POLL_MS = 5_000;
@@ -147,6 +148,10 @@ export function useFailures() {
 
 export function useWatcher() {
   return usePolled<WatcherResponse>("/api/watcher", HEALTH_POLL_MS);
+}
+
+export function useBrief() {
+  return usePolled<BriefResponse>("/api/brief", HEALTH_POLL_MS);
 }
 
 /** Re-render every `ms` so relative times stay fresh. */

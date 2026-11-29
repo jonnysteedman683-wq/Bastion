@@ -943,5 +943,82 @@ class FailuresTest(unittest.TestCase):
         self.assertGreater(report["totals"]["last_7d"], 0)
 
 
+class BriefTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "brief.json"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def write(self, payload: object) -> None:
+        self.path.write_text(json.dumps(payload), encoding="utf-8")
+
+    def test_load_brief_keeps_labeled_items(self) -> None:
+        self.write(
+            {
+                "generated_at": "2026-11-29T09:30:42Z",
+                "summary": "From Notion and GitHub Actions.",
+                "items": [{"title": "Fix CI", "detail": "Merged in PR 58", "source": "GitHub"}],
+                "next_steps": ["Check the deploy"],
+            }
+        )
+        brief = app.load_brief(self.path)
+        self.assertTrue(brief["available"])
+        self.assertEqual(brief["generated_at"], "2026-11-29T09:30:42Z")
+        self.assertEqual(brief["items"][0]["source"], "GitHub")
+        self.assertEqual(brief["next_steps"], ["Check the deploy"])
+
+    def test_load_brief_bounds_and_drops_bad_items(self) -> None:
+        self.write(
+            {
+                "generated_at": "x" * 100,
+                "items": [{"title": "ok", "detail": "d", "source": "s"}] * 100
+                + [{"title": "bad", "detail": 5, "source": "s"}],
+                "next_steps": ["y" * 5000, "fine"],
+            }
+        )
+        brief = app.load_brief(self.path)
+        self.assertTrue(brief["available"])
+        self.assertLessEqual(len(brief["items"]), 50)
+        self.assertEqual(len(brief["next_steps"]), 2)
+        self.assertEqual(len(brief["next_steps"][0]), 2000)
+        self.assertLessEqual(len(brief["generated_at"]), 40)
+
+    def test_load_brief_missing_or_bad_is_unavailable(self) -> None:
+        self.assertFalse(app.load_brief(self.path)["available"])
+        self.path.write_text("not json", encoding="utf-8")
+        self.assertFalse(app.load_brief(self.path)["available"])
+
+    def test_brief_endpoint_requires_session_and_serves_the_file(self) -> None:
+        self.write({"items": [], "next_steps": []})
+        static = Path(self.tmp.name)
+        server = app.build_server(
+            0,
+            "abc1234",
+            host="127.0.0.1",
+            ledger=FixedLedger([]),
+            static_dir=static,
+            auth=FakeAuth(),
+            brief_path=self.path,
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{server.server_address[1]}"
+            with self.assertRaises(urllib.error.HTTPError) as unauthenticated:
+                urllib.request.urlopen(base + "/api/brief", timeout=5)
+            self.assertEqual(unauthenticated.exception.code, 401)
+            with urllib.request.urlopen(
+                urllib.request.Request(base + "/api/brief", headers={"Cookie": "bastion_session=valid-token"}),
+                timeout=5,
+            ) as resp:
+                self.assertTrue(json.loads(resp.read())["available"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+
 if __name__ == "__main__":
     unittest.main()

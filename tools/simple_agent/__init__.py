@@ -86,7 +86,7 @@ def main(
         )
         # Run the command
         try:
-            code = subprocess.run(args.command, check=False).returncode
+            code = subprocess.run(args.command, check=False).returncode  # noqa: S603 - the operator's own command, no shell
         except OSError as e:
             err.write(f"{AGENT_NAME}: could not start command: {e}\n")
             report_main(
